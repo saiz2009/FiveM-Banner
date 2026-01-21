@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NoLimitsPVP Loading</title>
+<style>
+  body {
+    margin: 0;
+    height: 100vh;
+    background: radial-gradient(circle at center, #0f0f0f, #000000);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Arial', sans-serif;
+  }
+
+  /* Partículas tipo explosión */
+  .particle {
+    position: absolute;
+    width: 4px;
+    height: 4px;
+    background: linear-gradient(45deg, #ff0000, #ffcc00);
+    border-radius: 50%;
+    opacity: 0.8;
+    animation: particleAnim 2s linear infinite;
+  }
+
+  @keyframes particleAnim {
+    0% {transform: translate(0,0) scale(1); opacity: 1;}
+    100% {transform: translate(calc(var(--x)*1px), calc(var(--y)*1px)) scale(0); opacity: 0;}
+  }
+
+  /* Logo animado con neón */
+  .logo {
+    width: 250px;
+    margin-bottom: 30px;
+    animation: logoZoom 3s ease-in-out infinite alternate;
+    filter: drop-shadow(0 0 10px #ff0000) drop-shadow(0 0 20px #ff0000);
+  }
+
+  @keyframes logoZoom {
+    0% {transform: scale(1);}
+    100% {transform: scale(1.15);}
+  }
+
+  /* Texto animado estilo PVP */
+  .loading-text {
+    color: #ff0000;
+    font-size: 2em;
+    text-transform: uppercase;
+    text-shadow: 0 0 10px #ff0000, 0 0 20px #ff9900, 0 0 30px #ff0000;
+    animation: flicker 1.5s infinite;
+  }
+
+  @keyframes flicker {
+    0%, 19%, 21%, 23%, 25%, 54%, 56%, 100% {opacity: 1;}
+    20%, 22%, 24%, 55% {opacity: 0.3;}
+  }
+
+  /* Barra de carga estilo PVP */
+  .bar-container {
+    width: 350px;
+    height: 12px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 6px;
+    margin-top: 40px;
+    overflow: hidden;
+  }
+
+  .bar {
+    width: 0;
+    height: 100%;
+    background: #ff0000;
+    animation: loadBar 3s infinite;
+  }
+
+  @keyframes loadBar {
+    0% {width: 0%;}
+    50% {width: 100%;}
+    100% {width: 0%;}
+  }
+
+</style>
+</head>
+<body>
+
+<!-- Partículas dinámicas -->
+<script>
+  const numParticles = 80;
+  for (let i = 0; i < numParticles; i++) {
+    const p = document.createElement('div');
+    p.classList.add('particle');
+    p.style.setProperty('--x', Math.random()*800-400);
+    p.style.setProperty('--y', Math.random()*600-300);
+    p.style.left = `${Math.random()*100}%`;
+    p.style.top = `${Math.random()*100}%`;
+    document.body.appendChild(p);
+  }
+</script>
+
+<!-- Logo -->
+<img class="logo" src="https://cdn.discordapp.com/attachments/1407912654097612890/1463486524304920630/NoLimitsPVP_1.png" alt="NoLimitsPVP Logo">
+
+<!-- Texto animado -->
+<div class="loading-text">¡Acción PVP al máximo!</div>
+
+<!-- Barra de carga -->
+<div class="bar-container">
+  <div class="bar"></div>
+</div>
+
+</body>
+</html>
