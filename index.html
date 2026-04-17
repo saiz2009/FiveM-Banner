@@ -60,6 +60,30 @@
     20%, 22%, 24%, 55% {opacity: 0.3;}
   }
 
+  /* Contador regresivo estilo PVP */
+  .countdown {
+    margin-top: 30px;
+    text-align: center;
+    color: #ffcc00;
+    text-shadow: 0 0 10px #ff0000, 0 0 20px #ff9900, 0 0 30px #ff0000;
+  }
+
+  .countdown-label {
+    font-size: 1em;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: #ffffff;
+    opacity: 0.85;
+    margin-bottom: 8px;
+  }
+
+  .countdown-time {
+    font-size: 3.5em;
+    font-weight: bold;
+    letter-spacing: 4px;
+    animation: flicker 1.5s infinite;
+  }
+
   /* Barra de carga estilo PVP */
   .bar-container {
     width: 350px;
@@ -107,10 +131,46 @@
 <!-- Texto animado -->
 <div class="loading-text">¡Acción PVP al máximo!</div>
 
+<!-- Contador regresivo -->
+<div class="countdown" role="timer" aria-live="polite">
+  <div class="countdown-label">Tiempo estimado hasta la carga completa</div>
+  <div class="countdown-time" id="countdown-time">00:60</div>
+</div>
+
 <!-- Barra de carga -->
 <div class="bar-container">
   <div class="bar"></div>
 </div>
+
+<script>
+  // Tiempo estimado hasta que el servidor esté totalmente cargado (en segundos)
+  const ESTIMATED_LOAD_SECONDS = 60;
+  const countdownEl = document.getElementById('countdown-time');
+  let remaining = ESTIMATED_LOAD_SECONDS;
+
+  function formatTime(totalSeconds) {
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  }
+
+  function renderCountdown() {
+    countdownEl.textContent = formatTime(Math.max(remaining, 0));
+  }
+
+  renderCountdown();
+  const countdownInterval = setInterval(() => {
+    remaining -= 1;
+    if (remaining <= 0) {
+      remaining = 0;
+      renderCountdown();
+      countdownEl.textContent = '¡Listo!';
+      clearInterval(countdownInterval);
+      return;
+    }
+    renderCountdown();
+  }, 1000);
+</script>
 
 </body>
 </html>
