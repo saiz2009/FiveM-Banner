@@ -5,13 +5,26 @@
   let me = null;
   let players = [];
   let vehiclesData = { categories: [], vehicles: [] };
-  let activeTab = 'players';
+
+  const QUICK_WEAPONS = [
+    { name: 'Pistol',       model: 'WEAPON_PISTOL'       },
+    { name: 'Combat Pistol',model: 'WEAPON_COMBATPISTOL' },
+    { name: 'SMG',          model: 'WEAPON_SMG'          },
+    { name: 'AK (Assault)', model: 'WEAPON_ASSAULTRIFLE' },
+    { name: 'Carbine',      model: 'WEAPON_CARBINERIFLE' },
+    { name: 'Shotgun',      model: 'WEAPON_PUMPSHOTGUN'  },
+    { name: 'Sniper',       model: 'WEAPON_SNIPERRIFLE'  },
+    { name: 'Bate',         model: 'WEAPON_BAT'          },
+    { name: 'Cuchillo',     model: 'WEAPON_KNIFE'        },
+  ];
+
+  const WEATHERS = ['EXTRASUNNY', 'CLEAR', 'CLOUDS', 'OVERCAST', 'RAIN', 'THUNDER', 'FOGGY', 'SMOG', 'XMAS', 'HALLOWEEN', 'SNOW', 'BLIZZARD'];
 
   // ---------- Utils ----------
-  const $ = (sel) => document.querySelector(sel);
+  const $  = (sel) => document.querySelector(sel);
   const $$ = (sel) => [...document.querySelectorAll(sel)];
 
-  function showToast(msg, type = 'info') {
+  function showToast(msg) {
     toast.textContent = msg;
     toast.classList.remove('hidden');
     clearTimeout(showToast._t);
@@ -26,7 +39,7 @@
     }).then(r => r.json()).catch(() => ({ ok: false }));
   }
 
-  function close() {
+  function closeUI() {
     fetch(`https://${GetParentResourceName()}/close`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
     });
@@ -34,28 +47,24 @@
 
   // ---------- Tabs ----------
   function switchTab(name) {
-    activeTab = name;
     $$('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
     $$('.tab-panel').forEach(p => p.classList.toggle('active', p.dataset.panel === name));
-    if (name === 'logs') refreshLogs();
-    if (name === 'players') refreshPlayers();
+    if (name === 'logs')     refreshLogs();
+    if (name === 'players')  refreshPlayers();
     if (name === 'vehicles') renderVehicles();
-    if (['money', 'items', 'inventory'].includes(name)) refreshPlayerSelects();
+    if (['money', 'items', 'inventory', 'weapons', 'announce'].includes(name)) refreshPlayerSelects();
   }
 
   $$('.tab').forEach(t => t.addEventListener('click', () => switchTab(t.dataset.tab)));
 
   // ---------- Close ----------
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') close();
-  });
-  $('[data-close]').addEventListener('click', close);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeUI(); });
+  $('[data-close]').addEventListener('click', closeUI);
 
   // ---------- Players ----------
   function refreshPlayers() {
     api('getPlayers').then(resp => {
-      const list = (resp && resp.result && resp.result[0]) || [];
-      players = list;
+      players = (resp && resp.result && resp.result[0]) || [];
       renderPlayers();
       refreshPlayerSelects();
     });
@@ -66,12 +75,15 @@
     const body = $('#players-body');
     body.innerHTML = '';
     players
-      .filter(p => !search || String(p.id).includes(search)
+      .filter(p => !search
+        || String(p.id).includes(search)
         || (p.name || '').toLowerCase().includes(search)
+        || ((p.firstname || '') + ' ' + (p.lastname || '')).toLowerCase().includes(search)
         || (p.identifier || '').toLowerCase().includes(search))
       .forEach(p => {
         const tr = document.createElement('tr');
-        const charName = (p.firstname || p.lastname) ? `${p.firstname || ''} ${p.lastname || ''}`.trim() : '—';
+        const charName = (p.firstname || p.lastname)
+          ? `${p.firstname || ''} ${p.lastname || ''}`.trim() : '—';
         tr.innerHTML = `
           <td><b>${p.id}</b></td>
           <td>${escapeHtml(p.name)}</td>
@@ -100,13 +112,13 @@
   function handlePlayerAction(p, act) {
     switch (act) {
       case 'tp':       return api('teleportToPlayer', p.id).then(() => showToast(`TP a ${p.name}`));
-      case 'bring':    return api('bringPlayer', p.id).then(() => showToast(`Traído ${p.name}`));
-      case 'revive':   return api('revive', p.id).then(() => showToast(`Revivido ${p.name}`));
-      case 'heal':     return api('heal', p.id).then(() => showToast(`Curado ${p.name}`));
-      case 'freeze':   return api('freeze', p.id, true).then(() => showToast(`Freeze ON ${p.name}`));
-      case 'unfreeze': return api('freeze', p.id, false).then(() => showToast(`Freeze OFF ${p.name}`));
-      case 'spectate': return api('spectate', p.id).then(() => showToast(`Spectate ${p.name}`));
-      case 'inv':      return api('viewInventory', p.id).then(() => showToast(`Inventario de ${p.name}`));
+      case 'bring':    return api('bringPlayer',      p.id).then(() => showToast(`Traído ${p.name}`));
+      case 'revive':   return api('revive',           p.id).then(() => showToast(`Revivido ${p.name}`));
+      case 'heal':     return api('heal',             p.id).then(() => showToast(`Curado ${p.name}`));
+      case 'freeze':   return api('freeze',           p.id, true ).then(() => showToast(`Freeze ON ${p.name}`));
+      case 'unfreeze': return api('freeze',           p.id, false).then(() => showToast(`Freeze OFF ${p.name}`));
+      case 'spectate': return api('spectate',         p.id).then(() => showToast(`Spectate ${p.name}`));
+      case 'inv':      return api('viewInventory',    p.id).then(() => showToast(`Inventario de ${p.name}`));
       case 'kick': {
         const reason = prompt(`Motivo del kick para ${p.name}:`, '');
         if (reason === null) return;
@@ -117,14 +129,16 @@
 
   $('#players-search').addEventListener('input', renderPlayers);
 
-  // ---------- Self ----------
+  // ---------- Global action dispatcher ----------
   document.addEventListener('click', (e) => {
     const act = e.target.dataset && e.target.dataset.action;
     if (!act) return;
     switch (act) {
       case 'refresh-players': refreshPlayers(); break;
-      case 'noclip-on':       api('noclip', true).then(() => showToast('Noclip activado')); break;
-      case 'noclip-off':      api('noclip', false).then(() => showToast('Noclip desactivado')); break;
+      case 'noclip-on':  api('noclip',   true ).then(() => showToast('Noclip activado')); break;
+      case 'noclip-off': api('noclip',   false).then(() => showToast('Noclip desactivado')); break;
+      case 'god-on':     api('godmode',  true ).then(() => showToast('Godmode ON')); break;
+      case 'god-off':    api('godmode',  false).then(() => showToast('Godmode OFF')); break;
       case 'tp-coords': {
         const x = parseFloat($('#tp-x').value) || 0;
         const y = parseFloat($('#tp-y').value) || 0;
@@ -132,27 +146,51 @@
         api('teleportToCoords', x, y, z).then(() => showToast('TP a coordenadas'));
         break;
       }
-      case 'tp-waypoint':     api('teleportToWaypoint').then(() => showToast('TP al waypoint')); break;
-      case 'self-revive':     api('revive', me && me.id).then(() => showToast('Revivido')); break;
-      case 'self-heal':       api('heal', me && me.id).then(() => showToast('Curado')); break;
-      case 'revive-all':      api('reviveAll').then(() => showToast('Servidor revivido')); break;
+      case 'tp-waypoint': api('teleportToWaypoint').then(() => showToast('TP al waypoint')); break;
+      case 'self-revive': api('revive', me && me.id).then(() => showToast('Revivido'));  break;
+      case 'self-heal':   api('heal',   me && me.id).then(() => showToast('Curado'));    break;
+      case 'revive-all':  api('reviveAll').then(() => showToast('Servidor revivido'));   break;
+      case 'veh-repair':  api('repairVehicle').then(() => showToast('Reparado'));        break;
+      case 'veh-delete':  api('deleteVehicle').then(() => showToast('Vehículo borrado')); break;
       case 'veh-spawn-name': {
         const name = ($('#veh-name').value || '').trim();
         if (!name) return showToast('Introduce un nombre de vehículo');
         api('spawnVehicle', name).then(() => showToast(`Vehículo: ${name}`));
         break;
       }
-      case 'money-give':      moneyOp('giveMoney'); break;
-      case 'money-remove':    moneyOp('removeMoney'); break;
-      case 'item-give':       itemOp('giveItem'); break;
-      case 'item-remove':     itemOp('removeItem'); break;
+      case 'wpn-give': {
+        const t = parseInt($('#wpn-target').value, 10);
+        const name = ($('#wpn-name').value || '').trim();
+        const ammo = parseInt($('#wpn-ammo').value, 10) || 250;
+        if (!t || !name) return showToast('Datos inválidos');
+        api('giveWeapon', t, name, ammo).then(() => showToast(`Arma ${name} → ${t}`));
+        break;
+      }
+      case 'wpn-remove-all': {
+        const t = parseInt($('#wpn-target').value, 10);
+        if (!t) return showToast('Elige jugador');
+        api('removeWeapons', t).then(() => showToast(`Armas quitadas a ${t}`));
+        break;
+      }
+      case 'money-give':   moneyOp('giveMoney');   break;
+      case 'money-remove': moneyOp('removeMoney'); break;
+      case 'item-give':    itemOp('giveItem');     break;
+      case 'item-remove':  itemOp('removeItem');   break;
       case 'inv-view': {
         const t = parseInt($('#inv-target').value, 10);
         if (!t) return showToast('Elige jugador');
         api('viewInventory', t).then(() => showToast(`Inventario de ID ${t}`));
         break;
       }
-      case 'logs-refresh':    refreshLogs(); break;
+      case 'time-set': {
+        const h = parseInt($('#time-h').value, 10);
+        const m = parseInt($('#time-m').value, 10) || 0;
+        api('setTime', h, m).then(() => showToast(`Hora ${h}:${m}`));
+        break;
+      }
+      case 'time-day':   api('setTime', 12, 0).then(() => showToast('Día')); break;
+      case 'time-night': api('setTime', 23, 0).then(() => showToast('Noche')); break;
+      case 'logs-refresh': refreshLogs(); break;
       case 'logs-clear':
         if (!confirm('¿Limpiar todos los logs?')) return;
         api('clearLogs').then(() => { showToast('Logs limpiados'); refreshLogs(); });
@@ -161,6 +199,13 @@
         const txt = ($('#announce-text').value || '').trim();
         if (!txt) return showToast('Escribe el mensaje');
         api('announce', txt).then(() => showToast('Anuncio enviado'));
+        break;
+      }
+      case 'dm-send': {
+        const t = parseInt($('#dm-target').value, 10);
+        const txt = ($('#dm-text').value || '').trim();
+        if (!t || !txt) return showToast('Datos inválidos');
+        api('dm', t, txt).then(() => showToast('DM enviado'));
         break;
       }
     }
@@ -183,7 +228,7 @@
 
   // ---------- Selects de jugadores ----------
   function refreshPlayerSelects() {
-    const selects = ['#money-target', '#item-target', '#inv-target'];
+    const selects = ['#money-target', '#item-target', '#inv-target', '#wpn-target', '#dm-target'];
     selects.forEach(sel => {
       const el = $(sel);
       if (!el) return;
@@ -233,12 +278,47 @@
       .forEach(v => {
         const div = document.createElement('div');
         div.className = 'veh-card';
-        div.innerHTML = `<div class="name">${escapeHtml(v.name || v.model)}</div><div class="model">${escapeHtml(v.model)}</div>`;
+        div.innerHTML = `<div class="name">${escapeHtml(v.name || v.model)}</div>
+                         <div class="model">${escapeHtml(v.model)}</div>`;
         div.addEventListener('click', () => {
           api('spawnVehicle', v.model).then(() => showToast(`Vehículo: ${v.model}`));
         });
         grid.appendChild(div);
       });
+  }
+
+  // ---------- Weapons quick ----------
+  function renderQuickWeapons() {
+    const row = $('#wpn-quick');
+    row.innerHTML = '';
+    QUICK_WEAPONS.forEach(w => {
+      const b = document.createElement('button');
+      b.className = 'btn';
+      b.textContent = w.name;
+      b.addEventListener('click', () => {
+        $('#wpn-name').value = w.model;
+        const t = parseInt($('#wpn-target').value, 10);
+        if (!t) return showToast('Elige jugador');
+        const ammo = parseInt($('#wpn-ammo').value, 10) || 250;
+        api('giveWeapon', t, w.model, ammo).then(() => showToast(`${w.name} → ${t}`));
+      });
+      row.appendChild(b);
+    });
+  }
+
+  // ---------- Weather / Time ----------
+  function renderWeather() {
+    const row = $('#weather-row');
+    row.innerHTML = '';
+    WEATHERS.forEach(w => {
+      const b = document.createElement('button');
+      b.className = 'btn';
+      b.textContent = w;
+      b.addEventListener('click', () => {
+        api('setWeather', w).then(() => showToast(`Clima: ${w}`));
+      });
+      row.appendChild(b);
+    });
   }
 
   // ---------- Logs ----------
@@ -252,7 +332,7 @@
       logs.forEach(l => {
         const tr = document.createElement('tr');
         tr.innerHTML = `<td>${escapeHtml(l.time || '')}</td>
-          <td><span class="pill ${escapeHtml(l.category)}">${escapeHtml(l.category || '')}</span></td>
+          <td>${escapeHtml(l.category || '')}</td>
           <td>${l.player ? `[${l.player}] ${escapeHtml(l.playerName || '')}` : '—'}</td>
           <td>${escapeHtml(l.msg || '')}</td>`;
         body.appendChild(tr);
@@ -279,11 +359,11 @@
     $('#inv-fallback').classList.remove('hidden');
     const body = $('#inv-body');
     body.innerHTML = '';
-    Object.values(items || {}).forEach(it => {
+    (items || []).forEach(it => {
       if (!it) return;
-      const name = it.name || it.label || it.item || '';
+      const name  = it.name  || it.label || it.item || '';
       const count = it.count || it.amount || it.quantity || 1;
-      const meta = it.metadata || it.info || {};
+      const meta  = it.metadata || it.info || {};
       const tr = document.createElement('tr');
       tr.innerHTML = `<td>${escapeHtml(name)}</td><td>${count}</td><td><code>${escapeHtml(JSON.stringify(meta))}</code></td>`;
       body.appendChild(tr);
@@ -306,7 +386,7 @@
       renderPlayers();
       refreshPlayerSelects();
     } else if (msg.action === 'showInventory') {
-      showInventory(msg.target, msg.items || {});
+      showInventory(msg.target, msg.items || []);
     }
   });
 
@@ -320,4 +400,6 @@
   // ---------- Init ----------
   setupLogsCategories();
   loadVehicles();
+  renderQuickWeapons();
+  renderWeather();
 })();

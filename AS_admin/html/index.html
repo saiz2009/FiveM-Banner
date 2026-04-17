@@ -24,9 +24,11 @@
       <button class="tab active" data-tab="players">Jugadores</button>
       <button class="tab" data-tab="self">Mi admin</button>
       <button class="tab" data-tab="vehicles">Vehículos</button>
+      <button class="tab" data-tab="weapons">Armas</button>
       <button class="tab" data-tab="money">Dinero</button>
       <button class="tab" data-tab="items">Items</button>
       <button class="tab" data-tab="inventory">Inventarios</button>
+      <button class="tab" data-tab="world">Mundo</button>
       <button class="tab" data-tab="logs">Logs</button>
       <button class="tab" data-tab="announce">Anuncio</button>
     </aside>
@@ -38,7 +40,7 @@
         <header class="panel-header">
           <h2>Jugadores conectados</h2>
           <div class="row">
-            <input id="players-search" class="input" placeholder="Buscar por nombre o ID..." />
+            <input id="players-search" class="input" placeholder="Buscar por nombre, char o ID..." />
             <button class="btn" data-action="refresh-players">↻ Actualizar</button>
           </div>
         </header>
@@ -60,10 +62,18 @@
         <div class="cards">
           <div class="card">
             <h3>Noclip invisible</h3>
-            <p class="muted">Volar por el mapa invisible para los jugadores.</p>
+            <p class="muted">Volar por el mapa invisible (WASD + Espacio/Q, Shift=rápido, Ctrl=lento).</p>
             <div class="row">
               <button class="btn primary" data-action="noclip-on">Activar</button>
               <button class="btn" data-action="noclip-off">Desactivar</button>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Godmode</h3>
+            <p class="muted">Inmortalidad para ti.</p>
+            <div class="row">
+              <button class="btn primary" data-action="god-on">Activar</button>
+              <button class="btn" data-action="god-off">Desactivar</button>
             </div>
           </div>
           <div class="card">
@@ -89,6 +99,13 @@
             <h3>Revivir a todos</h3>
             <button class="btn danger" data-action="revive-all">Revivir servidor completo</button>
           </div>
+          <div class="card">
+            <h3>Vehículo</h3>
+            <div class="row">
+              <button class="btn" data-action="veh-repair">Reparar mi veh.</button>
+              <button class="btn danger" data-action="veh-delete">Borrar mi veh.</button>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -97,7 +114,7 @@
         <header class="panel-header">
           <h2>Spawn de vehículos</h2>
           <div class="row">
-            <input id="veh-name" class="input" placeholder="Introduce el nombre exacto (ej: adder)" />
+            <input id="veh-name" class="input" placeholder="Nombre exacto del modelo (ej: adder)" />
             <button class="btn primary" data-action="veh-spawn-name">Spawnear</button>
           </div>
         </header>
@@ -106,6 +123,22 @@
           <input id="veh-search" class="input" placeholder="Buscar vehículo..." />
         </div>
         <div class="veh-grid" id="veh-grid"></div>
+      </section>
+
+      <!-- ================= WEAPONS ================= -->
+      <section class="tab-panel" data-panel="weapons">
+        <header class="panel-header"><h2>Armas</h2></header>
+        <div class="card">
+          <div class="row">
+            <select id="wpn-target" class="input"></select>
+            <input id="wpn-name" class="input" placeholder="Nombre exacto (ej: WEAPON_PISTOL)" />
+            <input id="wpn-ammo" class="input sm" type="number" value="250" />
+            <button class="btn primary" data-action="wpn-give">Dar arma</button>
+            <button class="btn danger" data-action="wpn-remove-all">Quitar todas</button>
+          </div>
+          <p class="muted" style="margin-top:8px;">Atajos rápidos:</p>
+          <div class="row" id="wpn-quick"></div>
+        </div>
       </section>
 
       <!-- ================= MONEY ================= -->
@@ -153,6 +186,29 @@
         </div>
       </section>
 
+      <!-- ================= WORLD ================= -->
+      <section class="tab-panel" data-panel="world">
+        <header class="panel-header"><h2>Mundo</h2></header>
+        <div class="cards">
+          <div class="card">
+            <h3>Clima</h3>
+            <div class="row" id="weather-row"></div>
+          </div>
+          <div class="card">
+            <h3>Hora</h3>
+            <div class="row">
+              <input id="time-h" class="input sm" type="number" min="0" max="23" placeholder="HH" value="12" />
+              <input id="time-m" class="input sm" type="number" min="0" max="59" placeholder="MM" value="0" />
+              <button class="btn primary" data-action="time-set">Poner hora</button>
+            </div>
+            <div class="row" style="margin-top:8px;">
+              <button class="btn" data-action="time-day">Día</button>
+              <button class="btn" data-action="time-night">Noche</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- ================= LOGS ================= -->
       <section class="tab-panel" data-panel="logs">
         <header class="panel-header">
@@ -174,11 +230,24 @@
 
       <!-- ================= ANNOUNCE ================= -->
       <section class="tab-panel" data-panel="announce">
-        <header class="panel-header"><h2>Anuncio global</h2></header>
-        <div class="card">
-          <textarea id="announce-text" class="input" rows="4" placeholder="Mensaje..."></textarea>
-          <div class="row" style="margin-top:10px;">
-            <button class="btn primary" data-action="announce">Enviar a todos</button>
+        <header class="panel-header"><h2>Comunicación</h2></header>
+        <div class="cards">
+          <div class="card">
+            <h3>Anuncio global</h3>
+            <textarea id="announce-text" class="input" rows="4" placeholder="Mensaje para todo el servidor..."></textarea>
+            <div class="row" style="margin-top:10px;">
+              <button class="btn primary" data-action="announce">Enviar a todos</button>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Mensaje privado (DM)</h3>
+            <div class="row">
+              <select id="dm-target" class="input"></select>
+            </div>
+            <textarea id="dm-text" class="input" rows="3" placeholder="Mensaje privado al jugador..." style="margin-top:8px;"></textarea>
+            <div class="row" style="margin-top:10px;">
+              <button class="btn primary" data-action="dm-send">Enviar DM</button>
+            </div>
           </div>
         </div>
       </section>

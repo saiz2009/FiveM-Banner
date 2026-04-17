@@ -2,7 +2,6 @@
 -- AS_admin - Client main
 -- ============================================================
 
-local uiOpen = false
 local callbackId = 0
 local pending = {}
 
@@ -22,14 +21,13 @@ RegisterNetEvent('AS_admin:cbResult', function(reqId, ...)
 end)
 
 -- ---------- UI ----------
-local function SetUI(state)
-    uiOpen = state
+local function setUIFocus(state)
     SetNuiFocus(state, state)
-    SendNUIMessage({ action = state and 'open' or 'close' })
 end
 
 RegisterNetEvent('AS_admin:open', function()
-    SetUI(true)
+    setUIFocus(true)
+    SendNUIMessage({ action = 'open' })
     ServerCallback('getMe', function(me)
         SendNUIMessage({ action = 'me', data = me })
     end)
@@ -39,11 +37,14 @@ RegisterNetEvent('AS_admin:open', function()
 end)
 
 RegisterNetEvent('AS_admin:close', function()
-    SetUI(false)
+    setUIFocus(false)
+    SendNUIMessage({ action = 'close' })
 end)
 
 RegisterNUICallback('close', function(_, cb)
-    SetUI(false); cb({ ok = true })
+    setUIFocus(false)
+    SendNUIMessage({ action = 'close' })
+    cb({ ok = true })
 end)
 
 -- Bridge NUI -> servidor
@@ -55,15 +56,14 @@ RegisterNUICallback('call', function(data, cb)
     end, table.unpack(args))
 end)
 
--- ---------- Comando y keymap ----------
-RegisterCommand('AS_adminmenu_client_open', function()
-    TriggerServerEvent('AS_admin:cb', 'noop', 0) -- mantiene vivo el canal
-    ExecuteCommand(Config.Command or 'AS_adminmenu')
+-- ---------- Comando y keybind ----------
+RegisterCommand('AS_adminmenu_open', function()
+    TriggerServerEvent('AS_admin:requestOpen')
 end, false)
 
-RegisterKeyMapping('AS_adminmenu_client_open', 'Abrir AS_admin menu', 'keyboard', Config.Keybind or 'F6')
+RegisterKeyMapping('AS_adminmenu_open', 'Abrir panel AS_admin', 'keyboard', Config.Keybind or 'F6')
 
--- ---------- Acciones que el server manda al cliente ----------
+-- ---------- Acciones que el servidor manda al cliente ----------
 
 RegisterNetEvent('AS_admin:setCoords', function(x, y, z)
     local ped = PlayerPedId()
@@ -86,9 +86,9 @@ RegisterNetEvent('AS_admin:tpWaypoint', function()
     local veh = GetVehiclePedIsIn(ped, false)
     local entity = veh ~= 0 and veh or ped
     local z = 72.0
-    for i = 0, 100, 5 do
+    for i = 0, 800, 25 do
         SetEntityCoords(entity, coords.x, coords.y, i + 0.0, false, false, false, true)
-        Wait(0)
+        Wait(5)
         local found, groundZ = GetGroundZFor_3dCoord(coords.x, coords.y, i + 0.0, false)
         if found then z = groundZ; break end
     end
@@ -103,6 +103,8 @@ RegisterNetEvent('AS_admin:revive', function()
     SetPlayerInvincible(PlayerId(), false)
     ClearPedBloodDamage(ped)
     SetEntityMaxHealth(ped, 200)
+    TriggerEvent('hospital:client:Revive')
+    TriggerEvent('esx_ambulancejob:revive')
 end)
 
 RegisterNetEvent('AS_admin:heal', function()
@@ -119,6 +121,32 @@ RegisterNetEvent('AS_admin:freeze', function(state)
         BeginTextCommandThefeedPost('STRING')
         AddTextComponentSubstringPlayerName('Has sido congelado por un admin.')
         EndTextCommandThefeedPostTicker(false, false)
+    end
+end)
+
+local godmodeOn = false
+CreateThread(function()
+    while true do
+        if godmodeOn then
+            local ped = PlayerPedId()
+            SetEntityInvincible(ped, true)
+            SetPlayerInvincible(PlayerId(), true)
+            SetEntityHealth(ped, GetEntityMaxHealth(ped))
+            SetPedArmour(ped, 100)
+            ClearPedBloodDamage(ped)
+            Wait(500)
+        else
+            Wait(1000)
+        end
+    end
+end)
+
+RegisterNetEvent('AS_admin:godmode', function(state)
+    godmodeOn = state and true or false
+    if not state then
+        local ped = PlayerPedId()
+        SetEntityInvincible(ped, false)
+        SetPlayerInvincible(PlayerId(), false)
     end
 end)
 
@@ -142,6 +170,54 @@ RegisterNetEvent('AS_admin:spawnVehicle', function(model)
     SetPedIntoVehicle(ped, vehicle, -1)
     SetVehicleEngineOn(vehicle, true, true, false)
     SetModelAsNoLongerNeeded(hash)
+end)
+
+RegisterNetEvent('AS_admin:deleteVehicle', function()
+    local ped = PlayerPedId()
+    local veh = GetVehiclePedIsIn(ped, false)
+    if veh == 0 then
+        veh = GetClosestVehicle(GetEntityCoords(ped).x, GetEntityCoords(ped).y, GetEntityCoords(ped).z, 5.0, 0, 71)
+    end
+    if veh ~= 0 and DoesEntityExist(veh) then
+        SetEntityAsMissionEntity(veh, true, true)
+        DeleteVehicle(veh)
+    end
+end)
+
+RegisterNetEvent('AS_admin:repairVehicle', function()
+    local ped = PlayerPedId()
+    local veh = GetVehiclePedIsIn(ped, false)
+    if veh ~= 0 then
+        SetVehicleFixed(veh)
+        SetVehicleDeformationFixed(veh)
+        SetVehicleEngineHealth(veh, 1000.0)
+        SetVehicleBodyHealth(veh, 1000.0)
+        SetVehiclePetrolTankHealth(veh, 1000.0)
+        SetVehicleDirtLevel(veh, 0.0)
+    end
+end)
+
+RegisterNetEvent('AS_admin:giveWeapon', function(weapon, ammo)
+    local hash = type(weapon) == 'string' and GetHashKey(weapon) or weapon
+    local ped = PlayerPedId()
+    GiveWeaponToPed(ped, hash, tonumber(ammo) or 250, false, true)
+end)
+
+RegisterNetEvent('AS_admin:removeWeapons', function()
+    local ped = PlayerPedId()
+    RemoveAllPedWeapons(ped, true)
+end)
+
+RegisterNetEvent('AS_admin:setWeather', function(weather)
+    if not weather or weather == '' then return end
+    SetWeatherTypeOverTime(weather, 5.0)
+    SetWeatherTypePersist(weather)
+    SetWeatherTypeNow(weather)
+    SetWeatherTypeNowPersist(weather)
+end)
+
+RegisterNetEvent('AS_admin:setTime', function(hour, minute)
+    NetworkOverrideClockTime(tonumber(hour) or 12, tonumber(minute) or 0, 0)
 end)
 
 RegisterNetEvent('AS_admin:showInventory', function(targetId, items)

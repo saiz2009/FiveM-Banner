@@ -2,8 +2,6 @@
 -- AS_admin - Server main
 -- ============================================================
 
-local RESOURCE = GetCurrentResourceName()
-
 -- ---------- Permisos ----------
 local function identifiersMatch(src)
     local list = {}
@@ -37,7 +35,10 @@ RegisterNetEvent('AS_admin:cb', function(name, reqId, ...)
     local src = source
     if not IsAdmin(src) then return end
     local fn = callbacks[name]
-    if not fn then return end
+    if not fn then
+        TriggerClientEvent('AS_admin:cbResult', src, reqId, nil)
+        return
+    end
     local result = { fn(src, ...) }
     TriggerClientEvent('AS_admin:cbResult', src, reqId, table.unpack(result))
 end)
@@ -46,19 +47,31 @@ local function RegisterCallback(name, fn)
     callbacks[name] = fn
 end
 
--- ---------- Comando /AS_adminmenu ----------
+-- ---------- Apertura del menú ----------
+local function openMenuFor(src)
+    TriggerClientEvent('AS_admin:open', src)
+    Logs.Add({ category = 'admin', msg = 'Abrió el panel AS_admin', player = src })
+end
+
+local function denyFor(src)
+    TriggerClientEvent('chat:addMessage', src, {
+        color = { 255, 30, 30 },
+        multiline = true,
+        args = { 'AS_admin', 'No tienes permisos para usar este comando.' }
+    })
+end
+
 RegisterCommand(Config.Command or 'AS_adminmenu', function(source)
-    if not IsAdmin(source) then
-        TriggerClientEvent('chat:addMessage', source, {
-            color = { 255, 30, 30 },
-            multiline = true,
-            args = { 'AS_admin', 'No tienes permisos para usar este comando.' }
-        })
-        return
-    end
-    TriggerClientEvent('AS_admin:open', source)
-    Logs.Add({ category = 'admin', msg = 'Abrió el panel AS_admin', player = source })
+    if not IsAdmin(source) then return denyFor(source) end
+    openMenuFor(source)
 end, false)
+
+-- Apertura desde el keybind del cliente
+RegisterNetEvent('AS_admin:requestOpen', function()
+    local src = source
+    if not IsAdmin(src) then return denyFor(src) end
+    openMenuFor(src)
+end)
 
 -- ---------- Callbacks expuestos ----------
 
@@ -66,27 +79,17 @@ RegisterCallback('getPlayers', function(src)
     local players = {}
     for _, id in ipairs(GetPlayers()) do
         local pid = tonumber(id)
-        local data = Bridge.GetPlayerData(pid)
         local ped = GetPlayerPed(pid)
         local coords = ped ~= 0 and GetEntityCoords(ped) or vector3(0, 0, 0)
-        local firstname, lastname
-        if data then
-            if data.PlayerData and data.PlayerData.charinfo then
-                firstname = data.PlayerData.charinfo.firstname
-                lastname  = data.PlayerData.charinfo.lastname
-            elseif data.get then
-                firstname = data.get('firstName')
-                lastname  = data.get('lastName')
-            end
-        end
+        local ci = Bridge.GetCharInfo(pid) or {}
         players[#players + 1] = {
             id         = pid,
             name       = GetPlayerName(pid) or 'Unknown',
             identifier = Bridge.GetIdentifier(pid),
             ping       = GetPlayerPing(id),
             group      = Bridge.GetPlayerGroup(pid),
-            firstname  = firstname,
-            lastname   = lastname,
+            firstname  = ci.firstname,
+            lastname   = ci.lastname,
             coords     = { x = coords.x, y = coords.y, z = coords.z },
         }
     end
@@ -103,6 +106,7 @@ RegisterCallback('getMe', function(src)
     }
 end)
 
+-- ---------- TP ----------
 RegisterCallback('teleportToPlayer', function(src, target)
     target = tonumber(target); if not target then return false end
     local ped = GetPlayerPed(target)
@@ -133,6 +137,7 @@ RegisterCallback('teleportToWaypoint', function(src)
     return true
 end)
 
+-- ---------- Salud / estado ----------
 RegisterCallback('revive', function(src, target)
     target = tonumber(target); if not target then return false end
     TriggerClientEvent('AS_admin:revive', target)
@@ -162,10 +167,24 @@ RegisterCallback('freeze', function(src, target, state)
     return true
 end)
 
+RegisterCallback('godmode', function(src, state)
+    TriggerClientEvent('AS_admin:godmode', src, state and true or false)
+    Logs.Add({ category = 'admin', msg = ('Godmode -> %s'):format(tostring(state)), player = src })
+    return true
+end)
+
 RegisterCallback('kick', function(src, target, reason)
     target = tonumber(target); if not target then return false end
     DropPlayer(target, ('Kickeado por un admin: %s'):format(reason or 'Sin motivo'))
     Logs.Add({ category = 'admin', msg = ('Kick a %s (%s)'):format(target, reason or ''), player = src })
+    return true
+end)
+
+RegisterCallback('ban', function(src, target, reason)
+    -- Ban simple: solo dropea con un motivo claro. Para bans persistentes usa un script de bans dedicado.
+    target = tonumber(target); if not target then return false end
+    DropPlayer(target, ('Baneado por un admin: %s'):format(reason or 'Sin motivo'))
+    Logs.Add({ category = 'admin', msg = ('Ban (drop) a %s (%s)'):format(target, reason or ''), player = src })
     return true
 end)
 
@@ -181,6 +200,7 @@ RegisterCallback('noclip', function(src, state)
     return true
 end)
 
+-- ---------- Vehículos ----------
 RegisterCallback('spawnVehicle', function(src, model, target)
     target = tonumber(target) or src
     if not model or model == '' then return false end
@@ -189,6 +209,20 @@ RegisterCallback('spawnVehicle', function(src, model, target)
     return true
 end)
 
+RegisterCallback('deleteVehicle', function(src, target)
+    target = tonumber(target) or src
+    TriggerClientEvent('AS_admin:deleteVehicle', target)
+    Logs.Add({ category = 'admin', msg = ('Borró veh. de %s'):format(target), player = src })
+    return true
+end)
+
+RegisterCallback('repairVehicle', function(src, target)
+    target = tonumber(target) or src
+    TriggerClientEvent('AS_admin:repairVehicle', target)
+    return true
+end)
+
+-- ---------- Dinero / items ----------
 RegisterCallback('giveMoney', function(src, target, account, amount)
     target = tonumber(target); if not target then return false end
     local ok = Bridge.AddMoney(target, account, tonumber(amount) or 0)
@@ -230,6 +264,43 @@ RegisterCallback('viewInventory', function(src, target)
     return true
 end)
 
+-- ---------- Armas ----------
+RegisterCallback('giveWeapon', function(src, target, weapon, ammo)
+    target = tonumber(target); if not target then return false end
+    if not weapon or weapon == '' then return false end
+    TriggerClientEvent('AS_admin:giveWeapon', target, weapon, tonumber(ammo) or 250)
+    Logs.Add({ category = 'admin', msg = ('Dio arma %s a %s'):format(weapon, target), player = src })
+    return true
+end)
+
+RegisterCallback('removeWeapons', function(src, target)
+    target = tonumber(target); if not target then return false end
+    TriggerClientEvent('AS_admin:removeWeapons', target)
+    Logs.Add({ category = 'admin', msg = ('Quitó todas las armas a %s'):format(target), player = src })
+    return true
+end)
+
+-- ---------- Mundo (weather / time) ----------
+RegisterCallback('setWeather', function(src, weather)
+    weather = tostring(weather or 'CLEAR'):upper()
+    for _, id in ipairs(GetPlayers()) do
+        TriggerClientEvent('AS_admin:setWeather', tonumber(id), weather)
+    end
+    Logs.Add({ category = 'admin', msg = ('Weather -> %s'):format(weather), player = src })
+    return true
+end)
+
+RegisterCallback('setTime', function(src, hour, minute)
+    hour = tonumber(hour) or 12
+    minute = tonumber(minute) or 0
+    for _, id in ipairs(GetPlayers()) do
+        TriggerClientEvent('AS_admin:setTime', tonumber(id), hour, minute)
+    end
+    Logs.Add({ category = 'admin', msg = ('Time -> %02d:%02d'):format(hour, minute), player = src })
+    return true
+end)
+
+-- ---------- Logs ----------
 RegisterCallback('getLogs', function(src, filter)
     return Logs.Get(filter)
 end)
@@ -240,6 +311,7 @@ RegisterCallback('clearLogs', function(src)
     return true
 end)
 
+-- ---------- Anuncios ----------
 RegisterCallback('announce', function(src, message)
     message = tostring(message or '')
     if message == '' then return false end
@@ -254,4 +326,14 @@ RegisterCallback('announce', function(src, message)
     return true
 end)
 
--- ---------- Seguridad: cualquier evento que modifica cosas pasa por AS_admin:cb arriba ----------
+RegisterCallback('dm', function(src, target, message)
+    target = tonumber(target); if not target then return false end
+    if not message or message == '' then return false end
+    TriggerClientEvent('chat:addMessage', target, {
+        color = { 255, 30, 30 },
+        multiline = true,
+        args = { ('[ADMIN → ID %s]'):format(src), message }
+    })
+    Logs.Add({ category = 'admin', msg = ('DM a %s: %s'):format(target, message), player = src })
+    return true
+end)
